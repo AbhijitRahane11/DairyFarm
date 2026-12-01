@@ -1,5 +1,21 @@
+# Visual Studio
 .vs/
+*.suo
+*.user
+*.userosscache
+
+# .NET build files
 **/bin/
 **/obj/
-*.user
-*.suo
+
+# React / Node.js
+**/node_modules/
+**/dist/
+
+# Local environment files
+**/.env
+**/.env.*
+!**/.env.example
+
+# Logs
+*.log
