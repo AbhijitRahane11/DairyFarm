@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="DairyFarm.API/DairyFarm.API.csproj" />
+  <Project Path="DairyFarm.Application/DairyFarm.Application.csproj" />
+  <Project Path="DairyFarm.Domain/DairyFarm.Domain.csproj" />
+  <Project Path="DairyFarm.Infrastructure/DairyFarm.Infrastructure.csproj" />
+</Solution>
