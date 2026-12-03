@@ -31,6 +31,7 @@ builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 
 builder.Services.AddScoped<IAuthenticationRepository, AuthenticationRepository>();
 
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 
