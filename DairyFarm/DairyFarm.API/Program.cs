@@ -20,18 +20,30 @@ builder.Services.AddDbContext<DairyFarmDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DairyFarmConnection")));
 
-
+//People
 builder.Services.AddScoped<IPersonRepository, PersonRepository>();
-
 builder.Services.AddScoped<IPersonService, PersonService>();
 
+//Password hasing
 builder.Services.AddScoped<IPasswordHashService, PasswordHashService>();
 
+//JWT Token
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 
+//Authentication
 builder.Services.AddScoped<IAuthenticationRepository, AuthenticationRepository>();
-
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+
+//Admin Bootstrap
+builder.Services.AddScoped<IAdminBootstrapRepository, AdminBootstrapRepository>();
+builder.Services.AddScoped<IAdminBootstrapService, AdminBootstrapService>();
+
+
+builder.Services.AddOptions<BootstrapAdminSettings>()
+    .BindConfiguration(BootstrapAdminSettings.SectionName)
+    .Validate(settings => !string.IsNullOrWhiteSpace(settings.Secret) && settings.Secret.Length >= 32, "Admin bootstrap secret  is missing or invalid.")
+    .ValidateOnStart();
+
 
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 
@@ -86,24 +98,18 @@ using (var scope = app.Services.CreateScope())
         var dbContext = scope.ServiceProvider
             .GetRequiredService<DairyFarmDbContext>();
 
-        bool isConnected = await dbContext.Database.CanConnectAsync();
+        await dbContext.Database.OpenConnectionAsync();
 
-        if (isConnected)
-        {
-            app.Logger.LogInformation(
-                "Successfully connected to Azure SQL Database.");
-        }
-        else
-        {
-            app.Logger.LogError(
-                "Unable to connect to Azure SQL Database.");
-        }
+        app.Logger.LogInformation(
+            "Successfully connected to Azure SQL Database.");
+
+        await dbContext.Database.CloseConnectionAsync();
     }
     catch (Exception ex)
     {
         app.Logger.LogError(
             ex,
-            "Database connection failed.");
+            "Azure SQL Database connection failed.");
     }
 }
 
