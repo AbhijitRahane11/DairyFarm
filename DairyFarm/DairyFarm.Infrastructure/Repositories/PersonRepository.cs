@@ -56,7 +56,7 @@ public class PersonRepository : IPersonRepository
         var query = _context.People.AsNoTracking().Where(p => p.EmailAddress == emailAddress);
         if (excludePersonId.HasValue)
         {
-            query = query.Where(p => p.PersonId == excludePersonId.Value);
+            query = query.Where(p => p.PersonId != excludePersonId.Value);
         }
         return query.AnyAsync(cancellationToken);
     }

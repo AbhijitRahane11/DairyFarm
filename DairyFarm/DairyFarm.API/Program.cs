@@ -1,4 +1,5 @@
-using DairyFarm.API.Configuration;
+//using DairyFarm.API.Configuration;
+using DairyFarm.Application.Configuration;
 using DairyFarm.Application.Interfaces.Repositories;
 using DairyFarm.Application.Interfaces.Services;
 using DairyFarm.Infrastructure.Data;
@@ -26,9 +27,14 @@ builder.Services.AddScoped<IPersonService, PersonService>();
 
 builder.Services.AddScoped<IPasswordHashService, PasswordHashService>();
 
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+
+builder.Services.AddScoped<IAuthenticationRepository, AuthenticationRepository>();
+
+
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 
-
+builder.Services.Configure<AuthenticationSettings>(builder.Configuration.GetSection("AuthenticationSettings"));
 
 
 
@@ -39,9 +45,13 @@ builder.Services.AddSwaggerGen();
 
 
 
-var jwrSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() ?? throw new InvalidOperationException("JWT settings are missing");
+var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() ?? throw new InvalidOperationException("JWT settings are missing");
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey))
+{
+    throw new InvalidOperationException("JWT SecretKey is missing.");
+}
 
-var keyBytes = Convert.FromBase64String(jwrSettings.SecretKey);
+var keyBytes = Convert.FromBase64String(jwtSettings.SecretKey);
 if (keyBytes.Length < 32)
 {
     throw new InvalidOperationException("Jwt secret key must contain at least 32 bytes.");
@@ -52,10 +62,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwrSettings.Issuer,
+            ValidIssuer = jwtSettings.Issuer,
 
             ValidateAudience = true,
-            ValidAudience = jwrSettings.Audience,
+            ValidAudience = jwtSettings.Audience,
 
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(keyBytes),

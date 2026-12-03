@@ -22,6 +22,22 @@ public class JwtTokenService : IJwtTokenService
         int personId,
         IReadOnlyCollection<string> roles)
     {
+
+        if (string.IsNullOrWhiteSpace(_jwtSettings.SecretKey))
+        {
+            throw new InvalidOperationException("JWT SecretKey is missing.");
+        }
+
+        if (_jwtSettings.AccessTokenExpirationMinutes <= 0)
+        {
+            throw new InvalidOperationException("JWT expiration must be greater than zero.");
+        }
+
+        if (roles == null)
+        {
+            throw new ArgumentNullException(nameof(roles));
+        }
+
         var key = new SymmetricSecurityKey(
             Convert.FromBase64String(_jwtSettings.SecretKey));
 
