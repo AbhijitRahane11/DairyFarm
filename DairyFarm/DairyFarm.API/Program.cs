@@ -2,13 +2,14 @@
 using DairyFarm.Application.Configuration;
 using DairyFarm.Application.Interfaces.Repositories;
 using DairyFarm.Application.Interfaces.Services;
-using DairyFarm.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 using DairyFarm.Application.Services;
-using DairyFarm.Infrastructure.Repositories;
 using DairyFarm.Infrastructure.Authentication;
+using DairyFarm.Infrastructure.Data;
+using DairyFarm.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +39,9 @@ builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IAdminBootstrapRepository, AdminBootstrapRepository>();
 builder.Services.AddScoped<IAdminBootstrapService, AdminBootstrapService>();
 
+//Password Change
+builder.Services.AddScoped<IPasswordChangeRepository, PasswordChangeRepository>();
+builder.Services.AddScoped<IPasswordChangeService, PasswordChangeService>();
 
 builder.Services.AddOptions<BootstrapAdminSettings>()
     .BindConfiguration(BootstrapAdminSettings.SectionName)
@@ -53,9 +57,25 @@ builder.Services.Configure<AuthenticationSettings>(builder.Configuration.GetSect
 
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
 
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter your JWT access token."
+    });
 
+    options.AddSecurityRequirement(document =>
+        new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+        });
+});
 
 
 var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() ?? throw new InvalidOperationException("JWT settings are missing");
