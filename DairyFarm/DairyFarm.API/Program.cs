@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using System.Globalization;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -89,6 +91,7 @@ if (keyBytes.Length < 32)
 {
     throw new InvalidOperationException("Jwt secret key must contain at least 32 bytes.");
 }
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -102,11 +105,68 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
+
             ValidateLifetime = true,
             RequireExpirationTime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+
+        // Validate SecurityStamp against Azure SQL.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                // Step 1: Read AppUserId from JWT.
+                string? appUserIdValue =
+                    context.Principal?
+                    .FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                // Step 2: Read SecurityStamp from JWT.
+                string? securityStampValue =
+                    context.Principal?
+                    .FindFirst("securityStamp")?.Value;
+
+                // Step 3: Validate claim values.
+                if (!int.TryParse(
+                        appUserIdValue,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int appUserId) ||
+                    appUserId <= 0 ||
+                    !Guid.TryParse(
+                        securityStampValue,
+                        out Guid tokenSecurityStamp))
+                {
+                    context.Fail("Invalid authentication token.");
+                    return;
+                }
+
+                // Step 4: Get database context.
+                var dbContext = context.HttpContext
+                    .RequestServices
+                    .GetRequiredService<DairyFarmDbContext>();
+
+                // Step 5: Compare JWT SecurityStamp with Azure SQL.
+                bool isValidSession = await dbContext.AppUsers
+                    .AsNoTracking()
+                    .AnyAsync(user =>
+                        user.AppUserId == appUserId &&
+                        user.IsActive &&
+                        user.SecurityStamp == tokenSecurityStamp,
+                        context.HttpContext.RequestAborted);
+
+                // Step 6: Reject invalid or expired account sessions.
+                if (!isValidSession)
+                {
+                    context.Fail(
+                        "Your session is no longer valid. Please log in again.");
+                }
+            }
+        };
     });
+
+
+
 builder.Services.AddAuthorization();
 
 var app = builder.Build();

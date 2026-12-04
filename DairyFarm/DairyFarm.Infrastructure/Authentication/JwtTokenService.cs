@@ -20,7 +20,8 @@ public class JwtTokenService : IJwtTokenService
     public AccessTokenResult GenerateAccessToken(
         int appUserId,
         int personId,
-        IReadOnlyCollection<string> roles)
+        IReadOnlyCollection<string> roles,
+         Guid securityStamp)
     {
 
         if (string.IsNullOrWhiteSpace(_jwtSettings.SecretKey))
@@ -50,6 +51,8 @@ public class JwtTokenService : IJwtTokenService
             new Claim(ClaimTypes.NameIdentifier, appUserId.ToString()),
 
             new Claim("personId", personId.ToString()),
+
+             new Claim("securityStamp", securityStamp.ToString()),
 
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };

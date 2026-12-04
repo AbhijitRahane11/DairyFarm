@@ -34,6 +34,8 @@ public class AuthenticationRepository : IAuthenticationRepository
         {
             AppUserId = appUser.AppUserId,
 
+            SecurityStamp = appUser.SecurityStamp,
+
             PersonId = appUser.PersonId,
 
             FullName = appUser.Person.FullName,

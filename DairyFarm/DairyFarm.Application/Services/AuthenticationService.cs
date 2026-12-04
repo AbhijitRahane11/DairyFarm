@@ -103,7 +103,7 @@ public class AuthenticationService : IAuthenticationService
         }
 
         // Step 7: Generate JWT access token
-        var token = _jwtTokenService.GenerateAccessToken(user.AppUserId, user.PersonId, user.Roles);
+        var token = _jwtTokenService.GenerateAccessToken(user.AppUserId, user.PersonId, user.Roles, user.SecurityStamp);
 
         // Step 8: Return login response
         return new LoginResponse

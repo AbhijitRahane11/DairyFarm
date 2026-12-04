@@ -7,5 +7,6 @@ public interface IJwtTokenService
     AccessTokenResult GenerateAccessToken(
         int appUserId,
         int personId,
-        IReadOnlyCollection<string> roles);
+        IReadOnlyCollection<string> roles,
+        Guid securityStamp);
 }

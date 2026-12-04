@@ -22,5 +22,6 @@ public class LoginUserRecord
 
     public DateTime? LockedUntilUtc { get; set; }
 
-    public IReadOnlyList<string> Roles { get; set; }= Array.Empty<string>();
+    public IReadOnlyList<string> Roles { get; set; } = Array.Empty<string>();
+    public Guid SecurityStamp { get; set; }
 }
