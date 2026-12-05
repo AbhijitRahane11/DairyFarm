@@ -45,6 +45,10 @@ builder.Services.AddScoped<IAdminBootstrapService, AdminBootstrapService>();
 builder.Services.AddScoped<IPasswordChangeRepository, PasswordChangeRepository>();
 builder.Services.AddScoped<IPasswordChangeService, PasswordChangeService>();
 
+//Account 
+builder.Services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+builder.Services.AddScoped<IUserAccountService, UserAccountService>();
+
 builder.Services.AddOptions<BootstrapAdminSettings>()
     .BindConfiguration(BootstrapAdminSettings.SectionName)
     .Validate(settings => !string.IsNullOrWhiteSpace(settings.Secret) && settings.Secret.Length >= 32, "Admin bootstrap secret  is missing or invalid.")
@@ -167,7 +171,49 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 
 
-builder.Services.AddAuthorization();
+
+builder.Services.AddAuthorization(options =>
+{
+    // User must complete initial password change.
+    options.AddPolicy("PasswordChanged", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("mustChangePassword", "false");
+    });
+
+    // Only Admin can access.
+    options.AddPolicy("AdminOnly", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("mustChangePassword", "false");
+        policy.RequireRole("Admin");
+    });
+
+    // Admin and Collector can access.
+    options.AddPolicy("AdminOrCollector", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("mustChangePassword", "false");
+        policy.RequireRole("Admin", "Collector");
+    });
+
+    // Only Farmer can access.
+    options.AddPolicy("FarmerOnly", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("mustChangePassword", "false");
+        policy.RequireRole("Farmer");
+    });
+
+    // Only Customer can access.
+    options.AddPolicy("CustomerOnly", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("mustChangePassword", "false");
+        policy.RequireRole("Customer");
+    });
+});
+
 
 var app = builder.Build();
 

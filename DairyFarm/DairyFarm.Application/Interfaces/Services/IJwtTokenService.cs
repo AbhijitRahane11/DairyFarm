@@ -8,5 +8,6 @@ public interface IJwtTokenService
         int appUserId,
         int personId,
         IReadOnlyCollection<string> roles,
-        Guid securityStamp);
+        Guid securityStamp,
+        bool mustChangePassword);
 }

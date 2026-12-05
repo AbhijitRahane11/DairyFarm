@@ -27,9 +27,7 @@ public class AuthenticationService : IAuthenticationService
         _settings = options.Value;
     }
 
-    public async Task<LoginResponse> LoginAsync(
-        LoginRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.LoginIdentifier) ||
             string.IsNullOrWhiteSpace(request.Password))
@@ -103,7 +101,7 @@ public class AuthenticationService : IAuthenticationService
         }
 
         // Step 7: Generate JWT access token
-        var token = _jwtTokenService.GenerateAccessToken(user.AppUserId, user.PersonId, user.Roles, user.SecurityStamp);
+        var token = _jwtTokenService.GenerateAccessToken(user.AppUserId, user.PersonId, user.Roles, user.SecurityStamp, user.MustChangePassword);
 
         // Step 8: Return login response
         return new LoginResponse

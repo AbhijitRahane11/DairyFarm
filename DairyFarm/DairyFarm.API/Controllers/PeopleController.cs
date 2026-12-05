@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Mvc;
 using DairyFarm.Application.DTOs.People;
 using DairyFarm.Application.Exceptions;
 using DairyFarm.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 namespace DairyFarm.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize(Policy = "AdminOrCollector")]
 public class PeopleController : ControllerBase
 {
     private readonly IPersonService _personService;

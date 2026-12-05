@@ -17,11 +17,7 @@ public class JwtTokenService : IJwtTokenService
         _jwtSettings = options.Value;
     }
 
-    public AccessTokenResult GenerateAccessToken(
-        int appUserId,
-        int personId,
-        IReadOnlyCollection<string> roles,
-         Guid securityStamp)
+    public AccessTokenResult GenerateAccessToken(int appUserId, int personId, IReadOnlyCollection<string> roles, Guid securityStamp, bool mustChangePassword)
     {
 
         if (string.IsNullOrWhiteSpace(_jwtSettings.SecretKey))
@@ -54,7 +50,9 @@ public class JwtTokenService : IJwtTokenService
 
              new Claim("securityStamp", securityStamp.ToString()),
 
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+
+            new Claim("mustChangePassword",mustChangePassword.ToString().ToLowerInvariant())
         };
 
         foreach (var role in roles.Distinct())
