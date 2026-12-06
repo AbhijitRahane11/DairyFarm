@@ -49,6 +49,11 @@ builder.Services.AddScoped<IPasswordChangeService, PasswordChangeService>();
 builder.Services.AddScoped<IUserAccountRepository, UserAccountRepository>();
 builder.Services.AddScoped<IUserAccountService, UserAccountService>();
 
+
+builder.Services.AddScoped<ICollectorRepository, CollectorRepository>();
+builder.Services.AddScoped<ICollectorService, CollectorService>();
+
+
 builder.Services.AddOptions<BootstrapAdminSettings>()
     .BindConfiguration(BootstrapAdminSettings.SectionName)
     .Validate(settings => !string.IsNullOrWhiteSpace(settings.Secret) && settings.Secret.Length >= 32, "Admin bootstrap secret  is missing or invalid.")
