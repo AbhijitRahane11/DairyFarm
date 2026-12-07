@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using DairyFarm.Application.DTOs.Farmers;
 using DairyFarm.Application.Enums;
 using DairyFarm.Application.Interfaces.Repositories;
 using DairyFarm.Infrastructure.Data;
@@ -175,5 +176,40 @@ public class FarmerRepository : IFarmerRepository
         return isNewFarmer
             ? FarmerCreationResult.FarmerAndAssignmentCreated
             : FarmerCreationResult.ExistingFarmerAssigned;
+    }
+
+    public async Task<IReadOnlyList<FarmerSearchResponse>> SearchAsync(string searchTerm, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+            return Array.Empty<FarmerSearchResponse>();
+
+
+        searchTerm = searchTerm.Trim();
+
+        bool isNumeric = int.TryParse(searchTerm, out int searchId);
+
+        var query = _context.Farmers.AsNoTracking()
+            .Where(f => f.IsActive && (
+                    f.Person.FullName.Contains(searchTerm) ||
+                    (f.Person.MobileNumber != null && f.Person.MobileNumber.Contains(searchTerm)) ||
+                    (f.Person.EmailAddress != null && f.Person.EmailAddress.Contains(searchTerm)) ||
+                    f.FarmerCode.Contains(searchTerm) ||
+                    (isNumeric && (f.FarmerId == searchId) || f.PersonId == searchId)
+
+                    ));
+
+
+        return await query.OrderBy(f => f.Person.FullName)
+            .Take(20)
+            .Select(f => new FarmerSearchResponse
+            {
+                FarmerId = f.FarmerId,
+                PersonId = f.PersonId,
+                FarmerCode = f.FarmerCode,
+                FullName = f.Person.FullName,
+                MobileNumber = f.Person.MobileNumber,
+                EmailAddress = f.Person.EmailAddress,
+                IsActive = f.IsActive,
+            }).ToListAsync(cancellationToken);
     }
 }

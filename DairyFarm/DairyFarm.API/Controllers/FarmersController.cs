@@ -100,4 +100,21 @@ public class FarmersController : ControllerBase
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };
     }
+
+
+
+    [HttpGet("search")]
+    public async Task<IActionResult> Search([FromQuery] string term, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return BadRequest(new
+            {
+                message = "Search term is required"
+            });
+        }
+
+        var farmers = await _farmerService.SearchAsync(term, cancellationToken);
+        return Ok(farmers);
+    }
 }

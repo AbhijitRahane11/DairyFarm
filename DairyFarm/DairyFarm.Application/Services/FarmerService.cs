@@ -45,4 +45,18 @@ public class FarmerService : IFarmerService
         return await _farmerRepository.CreateOrAssignAsync(request.PersonId, shift, collectorAppUserId, cancellationToken);
 
     }
+
+    public async Task<IReadOnlyList<FarmerSearchResponse>> SearchAsync(string searchTerm, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            return Array.Empty<FarmerSearchResponse>();
+        }
+
+        // Step 2: Remove unnecessary spaces.
+        searchTerm = searchTerm.Trim();
+
+        // Step 3: Search all active Farmers.
+        return await _farmerRepository.SearchAsync(searchTerm, cancellationToken);
+    }
 }

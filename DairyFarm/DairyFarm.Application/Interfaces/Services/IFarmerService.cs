@@ -7,4 +7,5 @@ namespace DairyFarm.Application.Interfaces.Services;
 public interface IFarmerService
 {
     Task<FarmerCreationResult> CreateOrAssignAsync(int collectorAppUserId, CreateFarmerRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<FarmerSearchResponse>> SearchAsync(string searchTerm, CancellationToken cancellationToken = default);
 }
