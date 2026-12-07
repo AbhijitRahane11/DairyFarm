@@ -53,6 +53,10 @@ builder.Services.AddScoped<IUserAccountService, UserAccountService>();
 builder.Services.AddScoped<ICollectorRepository, CollectorRepository>();
 builder.Services.AddScoped<ICollectorService, CollectorService>();
 
+builder.Services.AddScoped<IFarmerRepository, FarmerRepository>();
+builder.Services.AddScoped<IFarmerService, FarmerService>();
+
+
 
 builder.Services.AddOptions<BootstrapAdminSettings>()
     .BindConfiguration(BootstrapAdminSettings.SectionName)
@@ -216,6 +220,13 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAuthenticatedUser();
         policy.RequireClaim("mustChangePassword", "false");
         policy.RequireRole("Customer");
+    });
+    // Only Collectors can create or assign Farmers.
+    options.AddPolicy("CollectorOnly", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("mustChangePassword", "false");
+        policy.RequireRole("Collector");
     });
 });
 

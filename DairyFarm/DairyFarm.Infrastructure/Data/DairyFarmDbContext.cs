@@ -34,6 +34,8 @@ public partial class DairyFarmDbContext : DbContext
 
     public virtual DbSet<UserSession> UserSessions { get; set; }
 
+    public virtual DbSet<FarmerCollectorAssignment> FarmerCollectorAssignments { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -276,6 +278,52 @@ public partial class DairyFarmDbContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserSessions_AppUsers");
         });
+
+
+        modelBuilder.Entity<FarmerCollectorAssignment>(entity =>
+        {
+            entity.HasKey(e => e.AssignmentId);
+
+            entity.ToTable("FarmerCollectorAssignments");
+
+            // Shift column configuration
+            entity.Property(e => e.Shift)
+                .HasMaxLength(20);
+
+            // Default values
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true);
+
+            entity.Property(e => e.AssignedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysutcdatetime())");
+
+            // Unique active assignment per farmer and shift
+            entity.HasIndex(
+                e => new { e.FarmerId, e.Shift },
+                "UX_FarmerCollectorAssignments_Farmer_Shift")
+                .IsUnique()
+                .HasFilter("([IsActive]=(1))");
+
+            // Farmer relationship
+            entity.HasOne(e => e.Farmer)
+                .WithMany()
+                .HasForeignKey(e => e.FarmerId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Collector relationship
+            entity.HasOne(e => e.Collector)
+                .WithMany()
+                .HasForeignKey(e => e.CollectorId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Admin or Collector who created the assignment
+            entity.HasOne(e => e.AssignedByAppUser)
+                .WithMany()
+                .HasForeignKey(e => e.AssignedByAppUserId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
 
         OnModelCreatingPartial(modelBuilder);
     }
