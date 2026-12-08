@@ -36,6 +36,8 @@ public partial class DairyFarmDbContext : DbContext
 
     public virtual DbSet<FarmerCollectorAssignment> FarmerCollectorAssignments { get; set; }
 
+    public virtual DbSet<MilkCollection> MilkCollections { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -321,6 +323,95 @@ public partial class DairyFarmDbContext : DbContext
             entity.HasOne(e => e.AssignedByAppUser)
                 .WithMany()
                 .HasForeignKey(e => e.AssignedByAppUserId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+
+        modelBuilder.Entity<MilkCollection>(entity =>
+        {
+            entity.ToTable("MilkCollections");
+
+            // Primary key
+            entity.HasKey(e => e.MilkCollectionId);
+
+            // Shift
+            entity.Property(e => e.Shift)
+                .HasMaxLength(20)
+                .IsRequired();
+
+            // Collection date
+            entity.Property(e => e.CollectionDate)
+                .HasColumnType("date");
+
+            // Milk quantity
+            entity.Property(e => e.Liters)
+                .HasPrecision(8, 2);
+
+            // Milk quality parameters
+            entity.Property(e => e.FatPercent)
+                .HasPrecision(5, 2);
+
+            entity.Property(e => e.SNFPercent)
+                .HasPrecision(5, 2);
+
+            entity.Property(e => e.CLR)
+                .HasPrecision(6, 2);
+
+            entity.Property(e => e.MilkDensityGPerMl)
+                .HasPrecision(7, 4);
+
+            entity.Property(e => e.ProteinPercent)
+                .HasPrecision(5, 2);
+
+            entity.Property(e => e.LactosePercent)
+                .HasPrecision(5, 2);
+
+            entity.Property(e => e.AddedWaterPercent)
+                .HasPrecision(5, 2);
+
+            entity.Property(e => e.MilkTemperatureCelsius)
+                .HasPrecision(5, 2);
+
+            // Server-generated timestamps
+            entity.Property(e => e.CollectedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            entity.Property(e => e.CreatedAtUtc)
+                .HasPrecision(3)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasPrecision(3);
+
+            // Prevent duplicate entries
+            entity.HasIndex(
+                e => new { e.FarmerId, e.CollectionDate, e.Shift },
+                "UX_MilkCollections_Farmer_Date_Shift")
+                .IsUnique();
+
+            // Farmer relationship
+            entity.HasOne(e => e.Farmer)
+                .WithMany()
+                .HasForeignKey(e => e.FarmerId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Collector relationship
+            entity.HasOne(e => e.Collector)
+                .WithMany()
+                .HasForeignKey(e => e.CollectorId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Created by relationship
+            entity.HasOne(e => e.CreatedByAppUser)
+                .WithMany()
+                .HasForeignKey(e => e.CreatedByAppUserId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Updated by relationship
+            entity.HasOne(e => e.UpdatedByAppUser)
+                .WithMany()
+                .HasForeignKey(e => e.UpdatedByAppUserId)
                 .OnDelete(DeleteBehavior.NoAction);
         });
 

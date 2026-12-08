@@ -56,7 +56,9 @@ builder.Services.AddScoped<ICollectorService, CollectorService>();
 builder.Services.AddScoped<IFarmerRepository, FarmerRepository>();
 builder.Services.AddScoped<IFarmerService, FarmerService>();
 
-
+// Milk Collection Management
+builder.Services.AddScoped<IMilkCollectionRepository, MilkCollectionRepository>();
+builder.Services.AddScoped<IMilkCollectionService, MilkCollectionService>();
 
 builder.Services.AddOptions<BootstrapAdminSettings>()
     .BindConfiguration(BootstrapAdminSettings.SectionName)
