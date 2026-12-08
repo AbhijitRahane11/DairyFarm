@@ -18,43 +18,31 @@ public class FarmerRepository : IFarmerRepository
         _context = context;
     }
 
-    public async Task<FarmerCreationResult> CreateOrAssignAsync(
-        int personId,
-        string shift,
-        int collectorAppUserId,
-        CancellationToken cancellationToken = default)
+    public async Task<FarmerCreationResult> CreateOrAssignAsync(int personId, string shift, int collectorAppUserId, CancellationToken cancellationToken = default)
     {
-        await using var transaction =
-            await _context.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable,
-                cancellationToken);
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
         // Step 1: Validate the requested shift.
         string normalizedShift = shift.Trim();
 
-        if (normalizedShift.Equals(
-            "Morning", StringComparison.OrdinalIgnoreCase))
+        if (normalizedShift.Equals("Morning", StringComparison.OrdinalIgnoreCase))
         {
             normalizedShift = "Morning";
         }
-        else if (normalizedShift.Equals(
-            "Evening", StringComparison.OrdinalIgnoreCase))
+        else if (normalizedShift.Equals("Evening", StringComparison.OrdinalIgnoreCase))
         {
             normalizedShift = "Evening";
         }
         else
         {
-            throw new ArgumentException(
-                "Shift must be Morning or Evening.");
+            throw new ArgumentException("Shift must be Morning or Evening.");
         }
 
         // Step 2: Verify the logged-in Collector account.
         var collectorUser = await _context.AppUsers
             .Include(u => u.AppUserRoleAppUsers)
             .ThenInclude(ur => ur.Role)
-            .SingleOrDefaultAsync(
-                u => u.AppUserId == collectorAppUserId,
-                cancellationToken);
+            .SingleOrDefaultAsync(u => u.AppUserId == collectorAppUserId, cancellationToken);
 
         if (collectorUser == null)
             return FarmerCreationResult.CollectorAccountNotFound;
@@ -71,9 +59,7 @@ public class FarmerRepository : IFarmerRepository
 
         // Step 4: Find the Collector business profile.
         var collector = await _context.Collectors
-            .SingleOrDefaultAsync(
-                c => c.PersonId == collectorUser.PersonId,
-                cancellationToken);
+            .SingleOrDefaultAsync(c => c.PersonId == collectorUser.PersonId, cancellationToken);
 
         if (collector == null)
             return FarmerCreationResult.CollectorProfileNotFound;
@@ -83,18 +69,13 @@ public class FarmerRepository : IFarmerRepository
 
         // Step 5: Check whether the Person exists.
         bool personExists = await _context.People
-            .AnyAsync(
-                p => p.PersonId == personId,
-                cancellationToken);
+            .AnyAsync(p => p.PersonId == personId, cancellationToken);
 
         if (!personExists)
             return FarmerCreationResult.PersonNotFound;
 
         // Step 6: Find an existing Farmer profile.
-        var farmer = await _context.Farmers
-            .SingleOrDefaultAsync(
-                f => f.PersonId == personId,
-                cancellationToken);
+        var farmer = await _context.Farmers.SingleOrDefaultAsync(f => f.PersonId == personId, cancellationToken);
 
         bool isNewFarmer = farmer == null;
 
@@ -106,9 +87,7 @@ public class FarmerRepository : IFarmerRepository
 
         if (farmer == null)
         {
-            var existingCodes = await _context.Farmers
-                .Select(f => f.FarmerCode)
-                .ToListAsync(cancellationToken);
+            var existingCodes = await _context.Farmers.Select(f => f.FarmerCode).ToListAsync(cancellationToken);
 
             int highestNumber = existingCodes
                 .Select(code =>
@@ -123,8 +102,7 @@ public class FarmerRepository : IFarmerRepository
 
             if (highestNumber == int.MaxValue)
             {
-                throw new InvalidOperationException(
-                    "Farmer code sequence has reached its maximum value.");
+                throw new InvalidOperationException("Farmer code sequence has reached its maximum value.");
             }
 
             farmer = new Farmer
@@ -178,6 +156,7 @@ public class FarmerRepository : IFarmerRepository
             : FarmerCreationResult.ExistingFarmerAssigned;
     }
 
+
     public async Task<IReadOnlyList<FarmerSearchResponse>> SearchAsync(string searchTerm, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(searchTerm))
@@ -211,5 +190,116 @@ public class FarmerRepository : IFarmerRepository
                 EmailAddress = f.Person.EmailAddress,
                 IsActive = f.IsActive,
             }).ToListAsync(cancellationToken);
+    }
+    public async Task<IReadOnlyList<FarmerSearchResponse>> GetAssignedFarmersAsync(int collectorAppUserId, string shift, CancellationToken cancellationToken = default)
+    {
+        if (collectorAppUserId <= 0)
+        {
+            throw new ArgumentException("Valid Collector id is required.");
+        }
+
+        string normalizedShift = shift.Trim();
+
+        if (normalizedShift.Equals("Morning", StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedShift = "Morning";
+        }
+        else if (normalizedShift.Equals("Evening", StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedShift = "Evening";
+
+        }
+        else
+        {
+            throw new ArgumentException("Shift must be Morning or Evening.");
+        }
+
+
+        int collectorPersonId = await _context.AppUsers.AsNoTracking()
+            .Where(u => u.AppUserId == collectorAppUserId && u.IsActive)
+            .Select(u => u.PersonId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (collectorPersonId <= 0)
+        {
+            return Array.Empty<FarmerSearchResponse>();
+        }
+
+        int collectorId = await _context.Collectors.AsNoTracking()
+            .Where(c => c.PersonId == collectorPersonId && c.IsActive)
+            .Select(c => c.CollectorId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (collectorId <= 0)
+        {
+            return Array.Empty<FarmerSearchResponse>();
+        }
+
+        return await _context.FarmerCollectorAssignments.AsNoTracking()
+            .Where(a => a.CollectorId == collectorId && a.Shift == normalizedShift && a.IsActive && a.Farmer.IsActive)
+            .OrderBy(a => a.Farmer.Person.FullName)
+            .Select(a => new FarmerSearchResponse
+            {
+                FarmerId = a.Farmer.FarmerId,
+                PersonId = a.Farmer.PersonId,
+                FarmerCode = a.Farmer.FarmerCode,
+                FullName = a.Farmer.Person.FullName,
+                MobileNumber = a.Farmer.Person.MobileNumber,
+                EmailAddress = a.Farmer.Person.EmailAddress,
+                IsActive = a.Farmer.IsActive
+            }).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AdminFarmerListResponse>> GetAllForAdminAsync(CancellationToken cancellationToken = default)
+    {
+        var farmers = await _context.Farmers.AsNoTracking()
+            .OrderBy(f => f.Person.FullName)
+            .Select(f => new AdminFarmerListResponse
+            {
+                FarmerId = f.FarmerId,
+                PersonId = f.PersonId,
+                FarmerCode = f.FarmerCode,
+                FullName = f.Person.FullName,
+                MobileNumber = f.Person.MobileNumber,
+                EmailAddress = f.Person.EmailAddress,
+                IsActive = f.IsActive,
+                Assignments = new List<FarmerAssignmentResponse>()
+
+
+            }).ToListAsync(cancellationToken);
+
+
+        var assignments = await _context.FarmerCollectorAssignments.AsNoTracking()
+            .Select(a => new
+            {
+                a.FarmerId,
+                Assignment = new FarmerAssignmentResponse
+                {
+                    AssignmentId = a.AssignmentId,
+                    CollectorId = a.CollectorId,
+                    CollectorCode = a.Collector.CollectorCode,
+                    CollectorName = a.Collector.Person.FullName,
+                    Shift = a.Shift,
+                    IsActive = a.IsActive,
+                    AssignedAtUtc = a.AssignedAtUtc,
+
+                }
+            }).ToListAsync(cancellationToken);
+
+        var assignmentsByFarmer = assignments.GroupBy(a => a.FarmerId)
+            .ToDictionary(group => group.Key, group => group
+            .Select(a => a.Assignment)
+            .ToList());
+
+        foreach (var farmer in farmers)
+        {
+            if (assignmentsByFarmer.TryGetValue(
+                farmer.FarmerId,
+                out var farmerAssignments))
+            {
+                farmer.Assignments = farmerAssignments;
+            }
+        }
+        return farmers;
     }
 }

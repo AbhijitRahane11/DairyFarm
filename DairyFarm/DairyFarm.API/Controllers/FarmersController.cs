@@ -117,4 +117,31 @@ public class FarmersController : ControllerBase
         var farmers = await _farmerService.SearchAsync(term, cancellationToken);
         return Ok(farmers);
     }
+
+
+
+    [HttpGet("assigned")]
+    public async Task<IActionResult> GetAssignedFarmers([FromQuery] string shift, CancellationToken cancellationToken)
+    {
+        // Step 1: Validate shift.
+        if (string.IsNullOrWhiteSpace(shift) || (!shift.Equals("Morning", StringComparison.OrdinalIgnoreCase) && !shift.Equals("Evening", StringComparison.OrdinalIgnoreCase)))
+        {
+            return BadRequest(new { message = "Shift must be Morning or Evening." });
+        }
+
+        // Step 2: Get logged-in Collector ID from JWT.
+        string? userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, NumberStyles.None, CultureInfo.InvariantCulture, out int collectorAppUserId) || collectorAppUserId <= 0)
+        {
+            return Unauthorized(new { message = "Invalid authentication token." });
+        }
+
+        // Step 3: Retrieve assigned Farmers.
+        var farmers = await _farmerService.GetAssignedFarmersAsync(collectorAppUserId, shift, cancellationToken);
+        // Step 4: Return results.
+        return Ok(farmers);
+    }
+
+
 }
