@@ -86,4 +86,34 @@ public class MilkCollectionService : IMilkCollectionService
             request,
             cancellationToken);
     }
+
+
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetFarmerHistoryForAdminAsync(int farmerId, CancellationToken cancellationToken = default)
+    {
+        // Validate FarmerId.
+        if (farmerId <= 0)
+        {
+            throw new ArgumentException("Valid FarmerId is required.");
+        }
+
+        // Retrieve Farmer history.
+        return await _milkCollectionRepository.GetFarmerHistoryForAdminAsync(
+            farmerId,
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetMyMilkHistoryAsync(int farmerAppUserId, CancellationToken cancellationToken = default)
+    {
+        // Validate logged-in Farmer account ID.
+        if (farmerAppUserId <= 0)
+        {
+            throw new ArgumentException("Valid Farmer account ID is required.");
+        }
+
+        // Retrieve only the logged-in Farmer's history.
+        return await _milkCollectionRepository.GetMyMilkHistoryAsync(
+            farmerAppUserId,
+            cancellationToken);
+    }
+
 }

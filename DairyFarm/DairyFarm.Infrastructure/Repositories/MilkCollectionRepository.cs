@@ -18,10 +18,7 @@ public class MilkCollectionRepository : IMilkCollectionRepository
         _context = context;
     }
 
-    public async Task<MilkCollectionCreationResult> CreateAsync(
-        int collectorAppUserId,
-        CreateMilkCollectionRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<MilkCollectionCreationResult> CreateAsync(int collectorAppUserId, CreateMilkCollectionRequest request, CancellationToken cancellationToken = default)
     {
         // Step 1: Normalize and validate shift.
         string shift = request.Shift.Trim();
@@ -41,11 +38,7 @@ public class MilkCollectionRepository : IMilkCollectionRepository
         }
 
         // Step 2: Find the logged-in Collector account.
-        var appUser = await _context.AppUsers
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                u => u.AppUserId == collectorAppUserId,
-                cancellationToken);
+        var appUser = await _context.AppUsers.AsNoTracking().SingleOrDefaultAsync(u => u.AppUserId == collectorAppUserId, cancellationToken);
 
         if (appUser == null)
             return MilkCollectionCreationResult.CollectorAccountNotFound;
@@ -54,11 +47,7 @@ public class MilkCollectionRepository : IMilkCollectionRepository
             return MilkCollectionCreationResult.CollectorAccountInactive;
 
         // Step 3: Find the Collector business profile.
-        var collector = await _context.Collectors
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                c => c.PersonId == appUser.PersonId,
-                cancellationToken);
+        var collector = await _context.Collectors.AsNoTracking().SingleOrDefaultAsync(c => c.PersonId == appUser.PersonId, cancellationToken);
 
         if (collector == null)
             return MilkCollectionCreationResult.CollectorProfileNotFound;
@@ -67,11 +56,7 @@ public class MilkCollectionRepository : IMilkCollectionRepository
             return MilkCollectionCreationResult.CollectorProfileInactive;
 
         // Step 4: Find the Farmer.
-        var farmer = await _context.Farmers
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                f => f.FarmerId == request.FarmerId,
-                cancellationToken);
+        var farmer = await _context.Farmers.AsNoTracking().SingleOrDefaultAsync(f => f.FarmerId == request.FarmerId, cancellationToken);
 
         if (farmer == null)
             return MilkCollectionCreationResult.FarmerNotFound;
@@ -90,8 +75,7 @@ public class MilkCollectionRepository : IMilkCollectionRepository
 
         if (!hasAssignment)
         {
-            return MilkCollectionCreationResult
-                .FarmerNotAssignedForSelectedShift;
+            return MilkCollectionCreationResult.FarmerNotAssignedForSelectedShift;
         }
 
         // Step 6: Get today's date in India.
@@ -171,4 +155,119 @@ public class MilkCollectionRepository : IMilkCollectionRepository
 
         return MilkCollectionCreationResult.Created;
     }
+
+
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>>
+        GetFarmerHistoryForAdminAsync(
+            int farmerId,
+            CancellationToken cancellationToken = default)
+    {
+        // Step 1: Validate FarmerId.
+        if (farmerId <= 0)
+        {
+            throw new ArgumentException("Valid FarmerId is required.");
+        }
+
+        // Step 2: Retrieve all milk records for this Farmer.
+        return await _context.MilkCollections
+            .AsNoTracking()
+            .Where(m => m.FarmerId == farmerId)
+            .OrderByDescending(m => m.CollectionDate)
+            .ThenByDescending(m => m.CollectedAtUtc)
+            .Select(m => new MilkCollectionHistoryResponse
+            {
+                MilkCollectionId = m.MilkCollectionId,
+
+                FarmerId = m.FarmerId,
+                FarmerCode = m.Farmer.FarmerCode,
+                FarmerName = m.Farmer.Person.FullName,
+
+                CollectorCode = m.Collector.CollectorCode,
+                CollectorName = m.Collector.Person.FullName,
+
+                Shift = m.Shift,
+                CollectionDate = m.CollectionDate,
+
+                Liters = m.Liters,
+
+                FatPercent = m.FatPercent,
+                SNFPercent = m.SNFPercent,
+                CLR = m.CLR,
+                MilkDensityGPerMl = m.MilkDensityGPerMl,
+                ProteinPercent = m.ProteinPercent,
+                LactosePercent = m.LactosePercent,
+                AddedWaterPercent = m.AddedWaterPercent,
+                MilkTemperatureCelsius = m.MilkTemperatureCelsius,
+
+                CollectedAtUtc = m.CollectedAtUtc,
+                CreatedAtUtc = m.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+
+
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetMyMilkHistoryAsync(int farmerAppUserId, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Find the logged-in Farmer's PersonId.
+        int? personId = await _context.AppUsers
+            .AsNoTracking()
+            .Where(u => u.AppUserId == farmerAppUserId && u.IsActive)
+            .Select(u => (int?)u.PersonId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (personId == null)
+        {
+            return Array.Empty<MilkCollectionHistoryResponse>();
+        }
+
+        // Step 2: Find the Farmer profile connected to this Person.
+        int? farmerId = await _context.Farmers
+            .AsNoTracking()
+            .Where(f => f.PersonId == personId.Value)
+            .Select(f => (int?)f.FarmerId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (farmerId == null)
+        {
+            return Array.Empty<MilkCollectionHistoryResponse>();
+        }
+
+        // Step 3: Retrieve only this Farmer's milk records.
+        return await _context.MilkCollections
+            .AsNoTracking()
+            .Where(m => m.FarmerId == farmerId.Value)
+            .OrderByDescending(m => m.CollectionDate)
+            .ThenByDescending(m => m.CollectedAtUtc)
+            .Select(m => new MilkCollectionHistoryResponse
+            {
+                MilkCollectionId = m.MilkCollectionId,
+
+                FarmerId = m.FarmerId,
+                FarmerCode = m.Farmer.FarmerCode,
+                FarmerName = m.Farmer.Person.FullName,
+
+                CollectorCode = m.Collector.CollectorCode,
+                CollectorName = m.Collector.Person.FullName,
+
+                Shift = m.Shift,
+                CollectionDate = m.CollectionDate,
+
+                Liters = m.Liters,
+
+                FatPercent = m.FatPercent,
+                SNFPercent = m.SNFPercent,
+                CLR = m.CLR,
+                MilkDensityGPerMl = m.MilkDensityGPerMl,
+                ProteinPercent = m.ProteinPercent,
+                LactosePercent = m.LactosePercent,
+                AddedWaterPercent = m.AddedWaterPercent,
+                MilkTemperatureCelsius = m.MilkTemperatureCelsius,
+
+                CollectedAtUtc = m.CollectedAtUtc,
+                CreatedAtUtc = m.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+    }
+
 }
