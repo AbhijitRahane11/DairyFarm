@@ -60,6 +60,11 @@ builder.Services.AddScoped<IFarmerService, FarmerService>();
 builder.Services.AddScoped<IMilkCollectionRepository, MilkCollectionRepository>();
 builder.Services.AddScoped<IMilkCollectionService, MilkCollectionService>();
 
+// Application Settings Management
+builder.Services.AddScoped<IApplicationSettingRepository, ApplicationSettingRepository>();
+builder.Services.AddScoped<IApplicationSettingService, ApplicationSettingService>();
+
+
 builder.Services.AddOptions<BootstrapAdminSettings>()
     .BindConfiguration(BootstrapAdminSettings.SectionName)
     .Validate(settings => !string.IsNullOrWhiteSpace(settings.Secret) && settings.Secret.Length >= 32, "Admin bootstrap secret  is missing or invalid.")

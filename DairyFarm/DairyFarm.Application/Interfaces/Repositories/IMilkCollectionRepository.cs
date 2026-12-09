@@ -17,5 +17,7 @@ public interface IMilkCollectionRepository
 
 
 
+    Task<MilkCollectionUpdateResult> UpdateAsync(int milkCollectionId, UpdateMilkCollectionRequest request, int appUserId, bool isAdmin, CancellationToken cancellationToken = default);
+
 
 }

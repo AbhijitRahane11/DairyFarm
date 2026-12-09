@@ -40,6 +40,11 @@ public partial class MilkCollection
 
     public DateTime CreatedAtUtc { get; set; }
 
+    // Collector editing configuration captured at creation
+    public int? CollectorEditWindowMinutesAtCreation { get; set; }
+
+    public DateTime? CollectorEditExpiresAtUtc { get; set; }
+
     public int? UpdatedByAppUserId { get; set; }
 
     public DateTime? UpdatedAtUtc { get; set; }

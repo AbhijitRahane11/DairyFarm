@@ -38,6 +38,11 @@ public partial class DairyFarmDbContext : DbContext
 
     public virtual DbSet<MilkCollection> MilkCollections { get; set; }
 
+    public virtual DbSet<ApplicationSetting> ApplicationSettings   { get; set; }
+
+    public virtual DbSet<ApplicationSettingHistory> ApplicationSettingHistory    { get; set; }
+
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -384,6 +389,13 @@ public partial class DairyFarmDbContext : DbContext
             entity.Property(e => e.UpdatedAtUtc)
                 .HasPrecision(3);
 
+            // Collector editing duration at creation
+            entity.Property(e => e.CollectorEditWindowMinutesAtCreation);
+
+            // Collector editing deadline
+            entity.Property(e => e.CollectorEditExpiresAtUtc)
+                .HasPrecision(3);
+
             // Prevent duplicate entries
             entity.HasIndex(
                 e => new { e.FarmerId, e.CollectionDate, e.Shift },
@@ -412,6 +424,118 @@ public partial class DairyFarmDbContext : DbContext
             entity.HasOne(e => e.UpdatedByAppUser)
                 .WithMany()
                 .HasForeignKey(e => e.UpdatedByAppUserId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+        });
+
+
+
+        modelBuilder.Entity<ApplicationSetting>(entity =>
+        {
+            entity.ToTable("ApplicationSettings");
+
+            entity.HasKey(e => e.SettingId);
+
+            entity.HasIndex(e => e.SettingKey)
+                .IsUnique()
+                .HasDatabaseName("UQ_ApplicationSettings_SettingKey");
+
+            entity.Property(e => e.SettingKey)
+                .HasMaxLength(150)
+                .IsRequired();
+
+            entity.Property(e => e.SettingValue)
+                .HasColumnType("nvarchar(max)")
+                .IsRequired();
+
+            entity.Property(e => e.DataType)
+                .HasMaxLength(20)
+                .IsRequired();
+
+            entity.Property(e => e.Category)
+                .HasMaxLength(80)
+                .IsRequired();
+
+            entity.Property(e => e.DisplayName)
+                .HasMaxLength(150)
+                .IsRequired();
+
+            entity.Property(e => e.Description)
+                .HasMaxLength(500);
+
+            entity.Property(e => e.IsEditable)
+                .HasDefaultValue(true);
+
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true);
+
+            entity.Property(e => e.CreatedAtUtc)
+                .HasPrecision(3)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasPrecision(3);
+
+            // SQL Server ROWVERSION concurrency handling
+            entity.Property(e => e.RowVersion)
+                .IsRowVersion();
+
+            // Admin who last updated this setting
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(e => e.UpdatedByAppUserId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+
+        modelBuilder.Entity<ApplicationSettingHistory>(entity =>
+        {
+            entity.ToTable("ApplicationSettingHistory");
+
+            entity.HasKey(e => e.SettingHistoryId);
+
+            entity.Property(e => e.SettingKey)
+                .HasMaxLength(150)
+                .IsRequired();
+
+            entity.Property(e => e.OldValue)
+                .HasColumnType("nvarchar(max)")
+                .IsRequired();
+
+            entity.Property(e => e.NewValue)
+                .HasColumnType("nvarchar(max)")
+                .IsRequired();
+
+            entity.Property(e => e.ChangeReason)
+                .HasMaxLength(500);
+
+            entity.Property(e => e.ChangedAtUtc)
+                .HasPrecision(3)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            // Index for settings history lookup
+            entity.HasIndex(e => new
+            {
+                e.SettingId,
+                e.ChangedAtUtc
+            })
+            .HasDatabaseName(
+                "IX_ApplicationSettingHistory_SettingId_ChangedAtUtc");
+
+            entity.HasIndex(e => e.ChangedByAppUserId)
+                .HasDatabaseName(
+                    "IX_ApplicationSettingHistory_ChangedByAppUserId");
+
+            // ApplicationSetting relationship
+            entity.HasOne(e => e.Setting)
+                .WithMany(s => s.SettingHistory)
+                .HasForeignKey(e => e.SettingId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Admin relationship
+            entity.HasOne(e => e.ChangedByAppUser)
+                .WithMany()
+                .HasForeignKey(e => e.ChangedByAppUserId)
                 .OnDelete(DeleteBehavior.NoAction);
         });
 

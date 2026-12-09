@@ -64,5 +64,93 @@ namespace DairyFarm.API.Controllers
             };
 
         }
+
+
+
+
+        [HttpPut("{milkCollectionId:int}")]
+        public async Task<IActionResult> Update(
+            int milkCollectionId,
+            [FromBody] UpdateMilkCollectionRequest request,
+            CancellationToken cancellationToken)
+        {
+            // Step 1: Get logged-in Collector AppUserId from JWT.
+            string? userIdClaim =
+                User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (!int.TryParse(
+                userIdClaim,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out int collectorAppUserId) ||
+                collectorAppUserId <= 0)
+            {
+                return Unauthorized(new
+                {
+                    message = "Invalid authentication token."
+                });
+            }
+
+            // Step 2: Update the milk entry.
+            // This endpoint is Collector-only.
+            var result = await _milkCollectionService.UpdateAsync(
+                milkCollectionId,
+                request,
+                collectorAppUserId,
+                isAdmin: false,
+                cancellationToken);
+
+            // Step 3: Return appropriate response.
+            return result switch
+            {
+                MilkCollectionUpdateResult.Updated =>
+                    Ok(new
+                    {
+                        message = "Milk entry updated successfully."
+                    }),
+
+                MilkCollectionUpdateResult.EntryNotFound =>
+                    NotFound(new
+                    {
+                        message = "Milk collection entry not found."
+                    }),
+
+                MilkCollectionUpdateResult.UserAccountNotFound =>
+                    Unauthorized(new
+                    {
+                        message = "User account not found."
+                    }),
+
+                MilkCollectionUpdateResult.UserAccountInactive =>
+                    Forbid(),
+
+                MilkCollectionUpdateResult.UserRoleNotAllowed =>
+                    Forbid(),
+
+                MilkCollectionUpdateResult.NotEntryCreator =>
+                    Forbid(),
+
+                MilkCollectionUpdateResult.EditingWindowExpired =>
+                    Conflict(new
+                    {
+                        message = "Editing time has expired. Contact Admin for corrections."
+                    }),
+
+                MilkCollectionUpdateResult.EditingWindowNotConfigured =>
+                    Conflict(new
+                    {
+                        message = "Editing permission is not available for this entry."
+                    }),
+
+                MilkCollectionUpdateResult.InvalidRequest =>
+                    BadRequest(new
+                    {
+                        message = "Invalid milk collection details."
+                    }),
+
+                _ => StatusCode(StatusCodes.Status500InternalServerError)
+            };
+        }
+
     }
 }

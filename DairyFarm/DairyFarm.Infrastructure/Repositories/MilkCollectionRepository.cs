@@ -6,6 +6,7 @@ using DairyFarm.Infrastructure.Data;
 using DairyFarm.Infrastructure.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 
 namespace DairyFarm.Infrastructure.Repositories;
 
@@ -110,6 +111,58 @@ public class MilkCollectionRepository : IMilkCollectionRepository
         if (duplicateExists)
             return MilkCollectionCreationResult.DuplicateEntry;
 
+
+        // Step 7.5: Read Collector editing duration from Azure SQL.
+        var editWindowSetting = await _context.ApplicationSettings
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                s => s.SettingKey ==
+                     "MilkCollection.CollectorEditWindowMinutes"
+                     && s.IsActive,
+                cancellationToken);
+
+        if (editWindowSetting == null)
+        {
+            throw new InvalidOperationException(
+                "Collector editing duration setting is missing or inactive.");
+        }
+
+        // Validate the stored setting.
+        if (!string.Equals(
+                editWindowSetting.DataType,
+                "Integer",
+                StringComparison.OrdinalIgnoreCase) ||
+            !int.TryParse(
+                editWindowSetting.SettingValue,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out int editWindowMinutes) ||
+            editWindowMinutes < 0)
+        {
+            throw new InvalidOperationException(
+                "Collector editing duration setting is invalid.");
+        }
+
+        // Step 7.6: Calculate the editing deadline.
+        DateTime collectorEditExpiresAtUtc;
+
+        try
+        {
+            collectorEditExpiresAtUtc = nowUtc.AddMinutes(editWindowMinutes);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            throw new InvalidOperationException(
+                "Collector editing duration is outside the supported date range.",
+                exception);
+        }
+
+
+
+
+
+
+
         // Step 8: Create milk collection record.
         var milkCollection = new MilkCollection
         {
@@ -132,7 +185,10 @@ public class MilkCollectionRepository : IMilkCollectionRepository
             CollectedAtUtc = nowUtc,
             CreatedAtUtc = nowUtc,
 
-            CreatedByAppUserId = collectorAppUserId
+            CreatedByAppUserId = collectorAppUserId,
+            CollectorEditWindowMinutesAtCreation = editWindowMinutes,
+
+            CollectorEditExpiresAtUtc = collectorEditExpiresAtUtc
         };
 
         _context.MilkCollections.Add(milkCollection);
@@ -157,10 +213,7 @@ public class MilkCollectionRepository : IMilkCollectionRepository
     }
 
 
-    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>>
-        GetFarmerHistoryForAdminAsync(
-            int farmerId,
-            CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetFarmerHistoryForAdminAsync(int farmerId, CancellationToken cancellationToken = default)
     {
         // Step 1: Validate FarmerId.
         if (farmerId <= 0)
@@ -268,6 +321,85 @@ public class MilkCollectionRepository : IMilkCollectionRepository
                 CreatedAtUtc = m.CreatedAtUtc
             })
             .ToListAsync(cancellationToken);
+    }
+
+
+    public async Task<MilkCollectionUpdateResult> UpdateAsync(int milkCollectionId, UpdateMilkCollectionRequest request, int appUserId, bool isAdmin, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Validate request.
+        if (milkCollectionId <= 0 || appUserId <= 0 || request == null)
+        {
+            return MilkCollectionUpdateResult.InvalidRequest;
+        }
+
+        // Step 2: Find the logged-in account and its roles.
+        var appUser = await _context.AppUsers.Include(u => u.AppUserRoleAppUsers).ThenInclude(ur => ur.Role).SingleOrDefaultAsync(u => u.AppUserId == appUserId, cancellationToken);
+
+        if (appUser == null)
+            return MilkCollectionUpdateResult.UserAccountNotFound;
+
+        if (!appUser.IsActive)
+            return MilkCollectionUpdateResult.UserAccountInactive;
+
+        // Step 3: Verify the actual database role.
+        string requiredRole = isAdmin ? "Admin" : "Collector";
+
+        bool hasRequiredRole = appUser.AppUserRoleAppUsers.Any(ur => ur.Role.RoleName == requiredRole);
+
+        if (!hasRequiredRole)
+            return MilkCollectionUpdateResult.UserRoleNotAllowed;
+
+        // Step 4: Find the milk collection entry.
+        var entry = await _context.MilkCollections.SingleOrDefaultAsync(m => m.MilkCollectionId == milkCollectionId, cancellationToken);
+
+        if (entry == null)
+            return MilkCollectionUpdateResult.EntryNotFound;
+
+        DateTime nowUtc = DateTime.UtcNow;
+
+        // Step 5: Check Collector editing permissions.
+        if (!isAdmin)
+        {
+            // Only the original Collector can edit.
+            if (entry.CreatedByAppUserId != appUserId)
+            {
+                return MilkCollectionUpdateResult.NotEntryCreator;
+            }
+
+            // Existing entries without a configured deadline are locked.
+            if (!entry.CollectorEditExpiresAtUtc.HasValue || !entry.CollectorEditWindowMinutesAtCreation.HasValue)
+            {
+                return MilkCollectionUpdateResult.EditingWindowNotConfigured;
+            }
+
+            // Check the deadline configured by Admin.
+            if (nowUtc > entry.CollectorEditExpiresAtUtc.Value)
+            {
+                return MilkCollectionUpdateResult.EditingWindowExpired;
+            }
+        }
+
+        // Step 6: Update milk quantity.
+        entry.Liters = request.Liters;
+
+        // Step 7: Update milk quality readings.
+        entry.FatPercent = request.FatPercent;
+        entry.SNFPercent = request.SNFPercent;
+        entry.CLR = request.CLR;
+        entry.MilkDensityGPerMl = request.MilkDensityGPerMl;
+        entry.ProteinPercent = request.ProteinPercent;
+        entry.LactosePercent = request.LactosePercent;
+        entry.AddedWaterPercent = request.AddedWaterPercent;
+        entry.MilkTemperatureCelsius = request.MilkTemperatureCelsius;
+
+        // Step 8: Record who updated the entry.
+        entry.UpdatedByAppUserId = appUserId;
+        entry.UpdatedAtUtc = nowUtc;
+
+        // Step 9: Save changes.
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return MilkCollectionUpdateResult.Updated;
     }
 
 }
