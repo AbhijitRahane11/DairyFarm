@@ -65,19 +65,19 @@ public class MilkCollectionRepository : IMilkCollectionRepository
         if (!farmer.IsActive)
             return MilkCollectionCreationResult.FarmerInactive;
 
-        // Step 5: Verify Farmer-Collector shift assignment.
-        bool hasAssignment = await _context.FarmerCollectorAssignments
-            .AnyAsync(
-                a => a.FarmerId == farmer.FarmerId &&
-                     a.CollectorId == collector.CollectorId &&
-                     a.Shift == shift &&
-                     a.IsActive,
-                cancellationToken);
+        //// Step 5: Verify Farmer-Collector shift assignment.
+        //bool hasAssignment = await _context.FarmerCollectorAssignments
+        //    .AnyAsync(
+        //        a => a.FarmerId == farmer.FarmerId &&
+        //             a.CollectorId == collector.CollectorId &&
+        //             a.Shift == shift &&
+        //             a.IsActive,
+        //        cancellationToken);
 
-        if (!hasAssignment)
-        {
-            return MilkCollectionCreationResult.FarmerNotAssignedForSelectedShift;
-        }
+        //if (!hasAssignment)
+        //{
+        //    return MilkCollectionCreationResult.FarmerNotAssignedForSelectedShift;
+        //}
 
         // Step 6: Get today's date in India.
         DateTime nowUtc = DateTime.UtcNow;

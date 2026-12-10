@@ -16,7 +16,7 @@ public class AdminMilkCollectionsController : ControllerBase
 {
     private readonly IMilkCollectionService _milkCollectionService;
 
-    public AdminMilkCollectionsController(IMilkCollectionService milkCollectionService)
+    public AdminMilkCollectionsController(IMilkCollectionService milkCollectionService) 
     {
         _milkCollectionService = milkCollectionService;
     }
