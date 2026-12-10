@@ -259,7 +259,6 @@ public class MilkCollectionRepository : IMilkCollectionRepository
     }
 
 
-
     public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetMyMilkHistoryAsync(int farmerAppUserId, CancellationToken cancellationToken = default)
     {
         // Step 1: Find the logged-in Farmer's PersonId.
@@ -401,5 +400,171 @@ public class MilkCollectionRepository : IMilkCollectionRepository
 
         return MilkCollectionUpdateResult.Updated;
     }
+
+
+    public async Task<IReadOnlyList<CollectorMilkCollectionResponse>> GetMyDailyCollectionsAsync(int collectorAppUserId, DateOnly collectionDate, string shift, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Validate request.
+        if (collectorAppUserId <= 0 || string.IsNullOrWhiteSpace(shift))
+        {
+            return Array.Empty<CollectorMilkCollectionResponse>();
+        }
+
+        // Step 2: Normalize shift.
+        string normalizedShift;
+
+        if (shift.Equals("Morning", StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedShift = "Morning";
+        }
+        else if (shift.Equals("Evening", StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedShift = "Evening";
+        }
+        else
+        {
+            return Array.Empty<CollectorMilkCollectionResponse>();
+        }
+
+        // Step 3: Identify the logged-in Collector.
+        int? collectorId = await (
+            from user in _context.AppUsers.AsNoTracking()
+            join collector in _context.Collectors.AsNoTracking()
+                on user.PersonId equals collector.PersonId
+            where user.AppUserId == collectorAppUserId
+                  && user.IsActive
+                  && collector.IsActive
+            select (int?)collector.CollectorId
+        ).SingleOrDefaultAsync(cancellationToken);
+
+        if (collectorId == null)
+        {
+            return Array.Empty<CollectorMilkCollectionResponse>();
+        }
+
+        // Step 4: Get actual milk collections for this Collector.
+        DateTime nowUtc = DateTime.UtcNow;
+
+        var collections = await _context.MilkCollections
+            .AsNoTracking()
+            .Where(m =>
+                m.CollectorId == collectorId.Value &&
+                m.CollectionDate == collectionDate &&
+                m.Shift == normalizedShift)
+            .OrderBy(m => m.CreatedAtUtc)
+            .ThenBy(m => m.MilkCollectionId)
+            .Select(m => new CollectorMilkCollectionResponse
+            {
+                MilkCollectionId = m.MilkCollectionId,
+
+                FarmerId = m.FarmerId,
+                FarmerCode = m.Farmer.FarmerCode,
+                FarmerName = m.Farmer.Person.FullName,
+                MobileNumber = m.Farmer.Person.MobileNumber,
+
+                Shift = m.Shift,
+                CollectionDate = m.CollectionDate,
+
+                Liters = m.Liters,
+
+                FatPercent = m.FatPercent,
+                SNFPercent = m.SNFPercent,
+                CLR = m.CLR,
+                MilkDensityGPerMl = m.MilkDensityGPerMl,
+                ProteinPercent = m.ProteinPercent,
+                LactosePercent = m.LactosePercent,
+                AddedWaterPercent = m.AddedWaterPercent,
+                MilkTemperatureCelsius = m.MilkTemperatureCelsius,
+
+                CollectedAtUtc = m.CollectedAtUtc,
+                CreatedAtUtc = m.CreatedAtUtc,
+
+                CollectorEditExpiresAtUtc =
+                    m.CollectorEditExpiresAtUtc,
+
+                // Informational only. Update API enforces permission.
+                CanEdit =
+                    m.CreatedByAppUserId == collectorAppUserId &&
+                    m.CollectorEditExpiresAtUtc != null &&
+                    m.CollectorEditExpiresAtUtc >= nowUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        // Step 5: Generate daily display numbers.
+        // These numbers are not database IDs.
+        for (int i = 0; i < collections.Count; i++)
+        {
+            collections[i].DailyEntryNumber = i + 1;
+        }
+
+        return collections;
+    }
+
+
+
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetMyFarmerHistoryAsync(int collectorAppUserId, int farmerId, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Validate IDs.
+        if (collectorAppUserId <= 0 || farmerId <= 0)
+        {
+            return Array.Empty<MilkCollectionHistoryResponse>();
+        }
+
+        // Step 2: Identify the logged-in active Collector.
+        int? collectorId = await (
+            from user in _context.AppUsers.AsNoTracking()
+            join collector in _context.Collectors.AsNoTracking()
+                on user.PersonId equals collector.PersonId
+            where user.AppUserId == collectorAppUserId
+                  && user.IsActive
+                  && collector.IsActive
+            select (int?)collector.CollectorId
+        ).SingleOrDefaultAsync(cancellationToken);
+
+        if (collectorId == null)
+        {
+            return Array.Empty<MilkCollectionHistoryResponse>();
+        }
+
+        // Step 3: Retrieve only this Collector's entries
+        // for the selected Farmer.
+        return await _context.MilkCollections
+            .AsNoTracking()
+            .Where(m =>
+                m.CollectorId == collectorId.Value &&
+                m.FarmerId == farmerId)
+            .OrderByDescending(m => m.CollectionDate)
+            .ThenByDescending(m => m.CollectedAtUtc)
+            .Select(m => new MilkCollectionHistoryResponse
+            {
+                MilkCollectionId = m.MilkCollectionId,
+
+                FarmerId = m.FarmerId,
+                FarmerCode = m.Farmer.FarmerCode,
+                FarmerName = m.Farmer.Person.FullName,
+
+                CollectorCode = m.Collector.CollectorCode,
+                CollectorName = m.Collector.Person.FullName,
+
+                Shift = m.Shift,
+                CollectionDate = m.CollectionDate,
+
+                Liters = m.Liters,
+
+                FatPercent = m.FatPercent,
+                SNFPercent = m.SNFPercent,
+                CLR = m.CLR,
+                MilkDensityGPerMl = m.MilkDensityGPerMl,
+                ProteinPercent = m.ProteinPercent,
+                LactosePercent = m.LactosePercent,
+                AddedWaterPercent = m.AddedWaterPercent,
+                MilkTemperatureCelsius = m.MilkTemperatureCelsius,
+
+                CollectedAtUtc = m.CollectedAtUtc,
+                CreatedAtUtc = m.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+    }
+
 
 }
