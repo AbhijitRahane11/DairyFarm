@@ -69,21 +69,12 @@ namespace DairyFarm.API.Controllers
 
 
         [HttpPut("{milkCollectionId:int}")]
-        public async Task<IActionResult> Update(
-            int milkCollectionId,
-            [FromBody] UpdateMilkCollectionRequest request,
-            CancellationToken cancellationToken)
+        public async Task<IActionResult> Update(int milkCollectionId, [FromBody] UpdateMilkCollectionRequest request, CancellationToken cancellationToken)
         {
             // Step 1: Get logged-in Collector AppUserId from JWT.
-            string? userIdClaim =
-                User.FindFirstValue(ClaimTypes.NameIdentifier);
+            string? userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            if (!int.TryParse(
-                userIdClaim,
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out int collectorAppUserId) ||
-                collectorAppUserId <= 0)
+            if (!int.TryParse(userIdClaim, NumberStyles.None, CultureInfo.InvariantCulture, out int collectorAppUserId) || collectorAppUserId <= 0)
             {
                 return Unauthorized(new
                 {
@@ -93,12 +84,7 @@ namespace DairyFarm.API.Controllers
 
             // Step 2: Update the milk entry.
             // This endpoint is Collector-only.
-            var result = await _milkCollectionService.UpdateAsync(
-                milkCollectionId,
-                request,
-                collectorAppUserId,
-                isAdmin: false,
-                cancellationToken);
+            var result = await _milkCollectionService.UpdateAsync(milkCollectionId, request, collectorAppUserId, isAdmin: false, cancellationToken);
 
             // Step 3: Return appropriate response.
             return result switch
@@ -151,6 +137,63 @@ namespace DairyFarm.API.Controllers
                 _ => StatusCode(StatusCodes.Status500InternalServerError)
             };
         }
+
+
+
+        [HttpGet("my-daily")]
+        public async Task<IActionResult> GetMyDailyCollections([FromQuery] DateOnly date, [FromQuery] string shift, CancellationToken cancellationToken)
+        {
+            // Step 1: Validate date.
+            if (date == default)
+            {
+                return BadRequest(new { message = "Valid collection date is required." });
+            }
+
+            // Step 2: Validate shift.
+            if (string.IsNullOrWhiteSpace(shift) || (!shift.Equals("Morning", StringComparison.OrdinalIgnoreCase) && !shift.Equals("Evening", StringComparison.OrdinalIgnoreCase)))
+            {
+                return BadRequest(new { message = "Shift must be Morning or Evening." });
+            }
+
+            // Step 3: Get logged-in Collector AppUserId.
+            string? userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userIdClaim, NumberStyles.None, CultureInfo.InvariantCulture, out int collectorAppUserId) || collectorAppUserId <= 0)
+            {
+                return Unauthorized(new { message = "Invalid authentication token." });
+            }
+
+            // Step 4: Retrieve actual milk collections.
+            var collections = await _milkCollectionService.GetMyDailyCollectionsAsync(collectorAppUserId, date, shift, cancellationToken);
+
+            return Ok(collections);
+        }
+
+
+
+        [HttpGet("farmers/{farmerId:int}/history")]
+        public async Task<IActionResult> GetMyFarmerHistory(int farmerId, CancellationToken cancellationToken)
+        {
+            // Step 1: Validate FarmerId.
+            if (farmerId <= 0)
+            {
+                return BadRequest(new { message = "Valid FarmerId is required." });
+            }
+
+            // Step 2: Get logged-in Collector AppUserId.
+            string? userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (!int.TryParse(userIdClaim, NumberStyles.None, CultureInfo.InvariantCulture, out int collectorAppUserId) || collectorAppUserId <= 0)
+            {
+                return Unauthorized(new { message = "Invalid authentication token." });
+            }
+
+            // Step 3: Retrieve only this Collector's records.
+            var history = await _milkCollectionService.GetMyFarmerHistoryAsync(collectorAppUserId, farmerId, cancellationToken);
+
+            return Ok(history);
+        }
+
+
 
     }
 }

@@ -139,4 +139,89 @@ public class MilkCollectionService : IMilkCollectionService
         return await _milkCollectionRepository.UpdateAsync(milkCollectionId, request, appUserId, isAdmin, cancellationToken);
     }
 
+
+    public async Task<IReadOnlyList<CollectorMilkCollectionResponse>> GetMyDailyCollectionsAsync(int collectorAppUserId, DateOnly collectionDate, string shift, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Validate Collector account.
+        if (collectorAppUserId <= 0)
+        {
+            throw new ArgumentException("Valid Collector account ID is required.");
+        }
+
+        // Step 2: Validate collection date.
+        if (collectionDate == default)
+        {
+            throw new ArgumentException("Valid collection date is required.");
+        }
+
+        // Step 3: Validate and normalize shift.
+        if (string.Equals(shift?.Trim(), "Morning", StringComparison.OrdinalIgnoreCase))
+        {
+            shift = "Morning";
+        }
+        else if (string.Equals(shift?.Trim(), "Evening", StringComparison.OrdinalIgnoreCase))
+        {
+            shift = "Evening";
+        }
+        else
+        {
+            throw new ArgumentException("Shift must be Morning or Evening.");
+        }
+
+        // Step 4: Retrieve actual milk collections.
+        return await _milkCollectionRepository.GetMyDailyCollectionsAsync(collectorAppUserId, collectionDate, shift, cancellationToken);
+    }
+
+
+
+    public async Task<IReadOnlyList<MilkCollectionHistoryResponse>> GetMyFarmerHistoryAsync(int collectorAppUserId, int farmerId, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Validate Collector account.
+        if (collectorAppUserId <= 0)
+        {
+            throw new ArgumentException("Valid Collector account ID is required.");
+        }
+
+        // Step 2: Validate Farmer ID.
+        if (farmerId <= 0)
+        {
+            throw new ArgumentException("Valid Farmer ID is required.");
+        }
+
+        // Step 3: Retrieve this Collector's entries
+        // for the selected Farmer.
+        return await _milkCollectionRepository.GetMyFarmerHistoryAsync(collectorAppUserId, farmerId, cancellationToken);
+    }
+
+
+    public async Task<AdminMilkCollectionReportResponse> GetAdminReportAsync(AdminMilkCollectionReportRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request == null)
+            throw new ArgumentNullException(nameof(request));
+
+        if (request.FromDate.HasValue && request.ToDate.HasValue && request.FromDate.Value > request.ToDate.Value)
+        {
+            throw new ArgumentException("FromDate cannot be greater than ToDate.");
+        }
+
+        if (request.PageNumber <= 0)
+            throw new ArgumentException("Pagesize must be greater than zero.");
+
+        if (!string.IsNullOrWhiteSpace(request.Shift))
+        {
+            if (request.Shift.Trim().Equals("Morning", StringComparison.OrdinalIgnoreCase))
+                request.Shift = "Morning";
+            else if (request.Shift.Trim().Equals("Evening", StringComparison.OrdinalIgnoreCase))
+                request.Shift = "Evening";
+            else
+                throw new ArgumentException("Shift must be Morning or Evening.");
+        }
+        else
+        {
+            request.Shift = null;
+        }
+
+        return await _milkCollectionRepository.GetAdminReportAsync(request, cancellationToken);
+
+    }
 }

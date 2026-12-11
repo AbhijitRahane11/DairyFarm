@@ -17,9 +17,7 @@ public class CollectorRepository : ICollectorRepository
         _context = context;
     }
 
-    public async Task<CollectorCreationResult> CreateAsync(
-        int personId,
-        CancellationToken cancellationToken = default)
+    public async Task<CollectorCreationResult> CreateAsync(int personId, CancellationToken cancellationToken = default)
     {
         await using var transaction =
             await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);

@@ -7,6 +7,7 @@ using DairyFarm.Infrastructure.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Xml;
 
 namespace DairyFarm.Infrastructure.Repositories;
 
@@ -566,5 +567,169 @@ public class MilkCollectionRepository : IMilkCollectionRepository
             .ToListAsync(cancellationToken);
     }
 
+
+
+    public async Task<AdminMilkCollectionReportResponse> GetAdminReportAsync(AdminMilkCollectionReportRequest request, CancellationToken cancellationToken = default)
+    {
+        // Step 1: Read pagination settings from database.
+
+        string[] settingKeys = { "AdminReport.DefaultPageSize", "AdminReport.MaximumPageSize" };
+
+        var settings = await _context.ApplicationSettings.AsNoTracking()
+            .Where(s => settingKeys.Contains(s.SettingKey) && s.IsActive)
+            .Select(s => new { s.SettingKey, s.SettingValue, s.DataType }).ToListAsync(cancellationToken);
+
+        var settingsDictionary = settings.ToDictionary(s => s.SettingKey, StringComparer.OrdinalIgnoreCase);
+
+        int ReadIntegerSetting(string settingKey)
+        {
+            if (!settingsDictionary.TryGetValue(settingKey, out var setting)
+                || !string.Equals(setting.DataType, "Integer", StringComparison.OrdinalIgnoreCase)
+                || !int.TryParse(setting.SettingValue, NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value <= 0)
+            {
+                throw new InvalidOperationException($"Application setting '{settingKey}' is missing or invalid.");
+            }
+
+            return value;
+        }
+
+        int defaultPageSize = ReadIntegerSetting("AdminReport.DefaultPageSize");
+
+        int maximumPageSize = ReadIntegerSetting("AdminReport.MaximumPageSize");
+
+        if (defaultPageSize > maximumPageSize)
+        {
+            throw new InvalidOperationException("Default report page size cannot exceed maximum page size.");
+        }
+
+        // Step 2: Resolve requested page size.
+
+        int pageSize = request.PageSize ?? defaultPageSize;
+
+        if (pageSize > maximumPageSize)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request.PageSize), $"PageSize cannot exceed the configured maximum of {maximumPageSize}.");
+        }
+
+        // Step 3: Build the filtered query.
+
+        IQueryable<MilkCollection> query = _context.MilkCollections.AsNoTracking();
+
+        if (request.FromDate.HasValue)
+        {
+            query = query.Where(m => m.CollectionDate >= request.FromDate.Value);
+        }
+
+        if (request.ToDate.HasValue)
+        {
+            query = query.Where(m => m.CollectionDate <= request.ToDate.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Shift))
+        {
+            query = query.Where(m => m.Shift == request.Shift);
+        }
+
+        if (request.CollectorId.HasValue)
+        {
+            query = query.Where(m => m.CollectorId == request.CollectorId.Value);
+        }
+
+        if (request.FarmerId.HasValue)
+        {
+            query = query.Where(m => m.FarmerId == request.FarmerId.Value);
+        }
+
+        // Step 4: Calculate totals for ALL matching records.
+
+        long totalRecords = await query.LongCountAsync(cancellationToken);
+        decimal totalLiters = await query.Select(m => (decimal?)m.Liters).SumAsync(cancellationToken) ?? 0m;
+
+        // Step 5: Calculate Collector-wise summaries.
+
+        var collectorSummaries = await query
+            .GroupBy(m => new
+            {
+                m.CollectorId,
+                m.Collector.CollectorCode,
+                CollectorName = m.Collector.Person.FullName
+            })
+            .Select(g => new AdminCollectorMilkCollectionSummaryResponse
+            {
+                CollectorId = g.Key.CollectorId,
+                CollectorCode = g.Key.CollectorCode,
+                CollectorName = g.Key.CollectorName,
+                TotalEntries = g.LongCount(),
+                TotalLiters = g.Sum(m => m.Liters)
+            })
+            .OrderBy(x => x.CollectorName)
+            .ToListAsync(cancellationToken);
+
+        // Step 6: Calculate pagination.
+
+        long skipCount = ((long)request.PageNumber - 1) * pageSize;
+
+        List<MilkCollectionHistoryResponse> items;
+
+        if (skipCount >= totalRecords)
+        {
+            items = new List<MilkCollectionHistoryResponse>();
+        }
+        else
+        {
+            items = await query
+                .OrderByDescending(m => m.CollectionDate)
+                .ThenByDescending(m => m.CollectedAtUtc)
+                .ThenByDescending(m => m.MilkCollectionId)
+                .Skip((int)skipCount)
+                .Take(pageSize)
+                .Select(m => new MilkCollectionHistoryResponse
+                {
+                    MilkCollectionId = m.MilkCollectionId,
+
+                    FarmerId = m.FarmerId,
+                    FarmerCode = m.Farmer.FarmerCode,
+                    FarmerName = m.Farmer.Person.FullName,
+
+                    CollectorCode = m.Collector.CollectorCode,
+                    CollectorName = m.Collector.Person.FullName,
+
+                    Shift = m.Shift,
+                    CollectionDate = m.CollectionDate,
+
+                    Liters = m.Liters,
+
+                    FatPercent = m.FatPercent,
+                    SNFPercent = m.SNFPercent,
+                    CLR = m.CLR,
+                    MilkDensityGPerMl = m.MilkDensityGPerMl,
+                    ProteinPercent = m.ProteinPercent,
+                    LactosePercent = m.LactosePercent,
+                    AddedWaterPercent = m.AddedWaterPercent,
+                    MilkTemperatureCelsius = m.MilkTemperatureCelsius,
+
+                    CollectedAtUtc = m.CollectedAtUtc,
+                    CreatedAtUtc = m.CreatedAtUtc
+                })
+                .ToListAsync(cancellationToken);
+        }
+
+        // Step 7: Return complete report.
+
+        int totalPages = (int)((totalRecords + pageSize - 1) / pageSize);
+
+        return new AdminMilkCollectionReportResponse
+        {
+            PageNumber = request.PageNumber,
+            PageSize = pageSize,
+
+            TotalRecords = totalRecords,
+            TotalPages = totalPages,
+            TotalLiters = totalLiters,
+
+            Items = items,
+            CollectorSummaries = collectorSummaries
+        };
+    }
 
 }

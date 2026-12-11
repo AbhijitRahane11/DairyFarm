@@ -16,7 +16,7 @@ public class AdminMilkCollectionsController : ControllerBase
 {
     private readonly IMilkCollectionService _milkCollectionService;
 
-    public AdminMilkCollectionsController(IMilkCollectionService milkCollectionService) 
+    public AdminMilkCollectionsController(IMilkCollectionService milkCollectionService)
     {
         _milkCollectionService = milkCollectionService;
     }
@@ -104,5 +104,22 @@ public class AdminMilkCollectionsController : ControllerBase
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };
     }
+
+
+    [HttpGet("report")]
+    public async Task<IActionResult> GetReport([FromQuery] AdminMilkCollectionReportRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var report = await _milkCollectionService.GetAdminReportAsync(request, cancellationToken);
+            return Ok(report);
+
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+    }
+
 
 }
